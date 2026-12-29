@@ -79,6 +79,7 @@ const state = {
   url: null,
   gen: 0,
   busy: false,
+  pending: false,
 };
 
 const KB = 1024;
@@ -218,7 +219,11 @@ function mimeOf(fmt) {
 }
 
 async function convert() {
-  if (!state.img || state.busy) return;
+  if (!state.img) return;
+  if (state.busy) {
+    state.pending = true;
+    return;
+  }
   state.busy = true;
   const gen = state.gen;
   els.status.textContent = T.compressing;
@@ -242,7 +247,7 @@ async function convert() {
       ? await canvasToBlob(canvas, 'image/png', 1)
       : await canvasToBlob(canvas, mime, q);
     if (!blob) throw new Error('no blob');
-    if (gen !== state.gen) { state.busy = false; return; }
+    if (gen !== state.gen || state.pending) return;
 
     if (state.url) URL.revokeObjectURL(state.url);
     state.url = URL.createObjectURL(blob);
@@ -278,8 +283,13 @@ async function convert() {
   } catch (e) {
     console.warn('[convert]', e);
     if (gen === state.gen) els.status.textContent = T.failed;
+  } finally {
+    state.busy = false;
+    if (state.pending) {
+      state.pending = false;
+      convert();
+    }
   }
-  state.busy = false;
 }
 
 function outName(fmt) {
@@ -291,6 +301,7 @@ function resetAll() {
   if (state.url) URL.revokeObjectURL(state.url);
   state.img = null; state.file = null; state.url = null; state.hasAlpha = false;
   state.gen++;
+  state.pending = false;
   els.fileInput.value = '';
   els.workPanel.classList.add('hidden');
   els.uploadPanel.classList.remove('hidden');
